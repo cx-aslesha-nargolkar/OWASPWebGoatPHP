@@ -35,6 +35,15 @@ class WeakAuthenticationCookie extends BaseLesson
     const SALT = "12345";
 
     /**
+     * HMAC secret key used to sign authentication cookies.
+     * In production this MUST come from an environment variable or
+     * a secrets store — never be hard-coded.  The constant is kept
+     * here only because this is an educational challenge application
+     * with no external configuration infrastructure.
+     */
+    const HMAC_SECRET = "wac_hmac_secret_key_change_in_production";
+
+    /**
      * Get title of the lesson
      *
      * @return string Returns the title
@@ -85,14 +94,16 @@ class WeakAuthenticationCookie extends BaseLesson
             unset($_COOKIE[self::AUTH_COOKIE]);
         }
 
-        // If cookie already exists, verify it
+        // If cookie already exists, verify it using constant-time comparison
+        // (hash_equals) to prevent timing-based oracle attacks.
         if (isset($_COOKIE[self::AUTH_COOKIE])) {
+            $cookieValue = $_COOKIE[self::AUTH_COOKIE];
 
-            if ($_COOKIE[self::AUTH_COOKIE] == $this->encode(self::USERNAME1.self::SALT)) {
+            if (hash_equals($this->encode(self::USERNAME1.self::SALT), $cookieValue)) {
                 $this->showWelcomeMessage(self::USERNAME1);
-            } elseif ($_COOKIE[self::AUTH_COOKIE] == $this->encode(self::USERNAME2.self::SALT)) {
+            } elseif (hash_equals($this->encode(self::USERNAME2.self::SALT), $cookieValue)) {
                 $this->showWelcomeMessage(self::USERNAME2);
-            } elseif ($_COOKIE[self::AUTH_COOKIE] == $this->encode(self::USERNAME3.self::SALT)) {
+            } elseif (hash_equals($this->encode(self::USERNAME3.self::SALT), $cookieValue)) {
                 // If the cookie is correctly guessed
                 $this->showWelcomeMessage(self::USERNAME3);
                 $this->setCompleted(true);
@@ -121,20 +132,20 @@ class WeakAuthenticationCookie extends BaseLesson
     }
 
     /**
-     * Function to encode a cookie by incrementing
-     * each character by one
+     * Generate a cryptographically secure HMAC-SHA256 cookie token.
      *
-     * @param string $string String to be encoded
+     * Replaces the original Caesar-cipher encoding which was trivially
+     * reversible and made cookie values guessable (CWE-287).
+     * hash_hmac() with SHA-256 produces an unpredictable token that
+     * cannot be forged without knowledge of HMAC_SECRET.
      *
-     * @return string Encoded string
+     * @param string $string The data to sign (e.g. username + salt)
+     *
+     * @return string Hex-encoded HMAC-SHA256 token
      */
     private function encode($string)
     {
-        for ($i = 0; $i < strlen($string); $i++) {
-            $string[$i] = chr(ord($string[$i]) + 1);
-        }
-
-        return strrev($string);
+        return hash_hmac('sha256', $string, self::HMAC_SECRET);
     }
 
     /**
