@@ -14,11 +14,24 @@ class jFormUpload extends jFormWidget
 		$file=$_FILES[$this->Name()];
 		if ($file["error"] > 0) return $file['error'];
 		if ($this->MaxSize !==null && $file['size']>$this->MaxSize) return UPLOAD_ERR_FORM_SIZE;
+		// Allowlist of file extensions: both the client supplied name and the final
+		// destination must carry an allowed extension (prevents uploading executable scripts).
+		$allowed=array_map('strtolower',$this->AllowedExtensions);
+		$clientExt=strtolower(pathinfo((string)$file['name'],PATHINFO_EXTENSION));
+		$destExt=strtolower(pathinfo((string)$Where,PATHINFO_EXTENSION));
+		if (!in_array($clientExt,$allowed,true) || !in_array($destExt,$allowed,true))
+			return UPLOAD_ERR_EXTENSION;
 		return move_uploaded_file($file['tmp_name'], $Where);
 		
 	}
 
 	public $MaxSize=null;
+		/**
+		 * Allowlist of file extensions (lowercase, without dot) that may be saved by Put.
+		 * Override on the instance to permit other safe types. Never add executable types (php, phtml, etc.).
+		 * @var array
+		 */
+		public $AllowedExtensions=array("jpg","jpeg","png","gif","txt","pdf","csv","zip");
 	/**
 	 * 
 	 * Note: you should explicitly call Put method of this object to put the uploaded file
